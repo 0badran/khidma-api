@@ -4,7 +4,9 @@ import { z } from "zod";
 import { db } from "../../db/client.js";
 import { categories, cities, governorates, otpCodes, providers, users } from "../../db/schema.js";
 import { HttpError, badRequest, conflict, unauthorized } from "../../lib/errors.js";
+import { sendCreated, sendMessage, sendSuccess } from "../../lib/response.js";
 import { sendOtpEmail } from "../../lib/mailer.js";
+import { assertSupportedCity } from "../../lib/supported-location.js";
 import {
   createEmailProof,
   generateOtp,
@@ -39,7 +41,7 @@ authRouter.post("/register/request-otp", async (req, res) => {
     .orderBy(desc(otpCodes.createdAt))
     .limit(1);
   if (last && Date.now() - last.createdAt.getTime() < OTP_RESEND_MS) {
-    throw new HttpError(429, "errors.badRequest");
+    throw new HttpError(429, "errors.tooManyRequests");
   }
 
   const code = generateOtp();
@@ -50,7 +52,7 @@ authRouter.post("/register/request-otp", async (req, res) => {
     expiresAt: new Date(Date.now() + OTP_TTL_MS),
   });
   await sendOtpEmail(email, code);
-  res.json({ message: req.t("messages.otpSent") });
+  sendMessage(res, req.t("messages.otpSent"));
 });
 
 authRouter.post("/register/verify-otp", async (req, res) => {
@@ -78,7 +80,7 @@ authRouter.post("/register/verify-otp", async (req, res) => {
     throw badRequest("errors.otpInvalid");
   }
   await db.update(otpCodes).set({ consumedAt: new Date() }).where(eq(otpCodes.id, otp.id));
-  res.json({ message: req.t("messages.otpVerified"), verificationToken: createEmailProof(email) });
+  sendSuccess(res, { verificationToken: createEmailProof(email) }, { message: req.t("messages.otpVerified") });
 });
 
 const registerSchema = z.discriminatedUnion("role", [
@@ -121,20 +123,14 @@ authRouter.post("/register", async (req, res) => {
   const [emailUser] = await db.select({ id: users.id }).from(users).where(eq(users.email, body.email));
   if (emailUser) throw conflict("errors.emailTaken");
 
-  if (body.role === "customer" && body.cityId) {
-    const [city] = await db.select({ id: cities.id }).from(cities).where(eq(cities.id, body.cityId));
-    if (!city) throw badRequest("errors.cityNotFound");
-  }
-
   if (body.role === "provider") {
     const [category] = await db
       .select({ id: categories.id })
       .from(categories)
       .where(eq(categories.id, body.categoryId));
     if (!category) throw badRequest("errors.categoryNotFound");
-    const [city] = await db.select({ id: cities.id }).from(cities).where(eq(cities.id, body.cityId));
-    if (!city) throw badRequest("errors.cityNotFound");
   }
+  await assertSupportedCity(body.cityId);
 
   const passwordHash = await hashPassword(body.password);
   const user = await db.transaction(async (tx) => {
@@ -166,7 +162,7 @@ authRouter.post("/register", async (req, res) => {
     return created;
   });
 
-  res.status(201).json({ ...(await createSession(user.id, user.role)), user });
+  sendCreated(res, { ...(await createSession(user.id, user.role)), user }, req.t("messages.registered"));
 });
 
 const loginSchema = z.object({
@@ -190,21 +186,24 @@ authRouter.post("/login", async (req, res) => {
 
   const restored = user.hiddenAt !== null;
   await db.update(users).set({ lastLoginAt: new Date(), hiddenAt: null }).where(eq(users.id, user.id));
-  res.json({
-    ...(await createSession(user.id, user.role)),
-    user: { id: user.id, role: user.role, name: user.name },
-    message: restored ? req.t("messages.accountRestored") : undefined,
-  });
+  sendSuccess(
+    res,
+    {
+      ...(await createSession(user.id, user.role)),
+      user: { id: user.id, role: user.role, name: user.name },
+    },
+    { message: req.t(restored ? "messages.accountRestored" : "messages.loggedIn") },
+  );
 });
 
 // Forgot password. The request answers the same way whether or not the email has an account.
 authRouter.post("/forgot-password/request-otp", async (req, res) => {
   const { email } = parse(z.object({ email: emailSchema }), req.body);
-  const reply = { message: req.t("messages.resetOtpSent") };
+  const message = req.t("messages.resetOtpSent");
 
   const [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
   if (!user) {
-    res.json(reply);
+    sendMessage(res, message);
     return;
   }
   const [last] = await db
@@ -214,7 +213,7 @@ authRouter.post("/forgot-password/request-otp", async (req, res) => {
     .orderBy(desc(otpCodes.createdAt))
     .limit(1);
   if (last && Date.now() - last.createdAt.getTime() < OTP_RESEND_MS) {
-    res.json(reply);
+    sendMessage(res, message);
     return;
   }
 
@@ -226,7 +225,7 @@ authRouter.post("/forgot-password/request-otp", async (req, res) => {
     expiresAt: new Date(Date.now() + OTP_TTL_MS),
   });
   await sendOtpEmail(email, code, "reset_password");
-  res.json(reply);
+  sendMessage(res, message);
 });
 
 const resetSchema = z.object({
@@ -265,7 +264,7 @@ authRouter.post("/forgot-password/reset", async (req, res) => {
     await tx.update(users).set({ passwordHash }).where(eq(users.id, user.id));
   });
   await revokeUserSessions(user.id);
-  res.json({ message: req.t("messages.passwordReset") });
+  sendMessage(res, req.t("messages.passwordReset"));
 });
 
 authRouter.get("/me", requireAuth, async (req, res) => {
@@ -323,7 +322,11 @@ authRouter.get("/me", requireAuth, async (req, res) => {
       .innerJoin(governorates, eq(governorates.id, cities.governorateId))
       .where(eq(cities.id, user.cityId));
   }
-  res.json({ user, ...(provider ? { provider } : {}), ...(user?.role === "customer" ? { city } : {}) });
+  sendSuccess(
+    res,
+    { user, ...(provider ? { provider } : {}), ...(user?.role === "customer" ? { city } : {}) },
+    { message: req.t("messages.success") },
+  );
 });
 
 // Deleting an account hides it. It is purged after 30 days without sign-in.
@@ -331,7 +334,7 @@ authRouter.delete("/me", requireAuth, async (req, res) => {
   if (req.auth!.role === "admin") throw new HttpError(403, "errors.forbidden");
   await db.update(users).set({ hiddenAt: new Date() }).where(eq(users.id, req.auth!.id));
   await revokeUserSessions(req.auth!.id);
-  res.json({ message: req.t("messages.accountHidden") });
+  sendMessage(res, req.t("messages.accountHidden"));
 });
 
 // Trades a refresh token for a new access token and a new refresh token. Each refresh token works once.
@@ -345,7 +348,7 @@ authRouter.post("/refresh", async (req, res) => {
     return user && !user.hiddenAt ? user.role : undefined;
   });
   if (!pair) throw unauthorized("errors.refreshInvalid");
-  res.json(pair);
+  sendSuccess(res, pair, { message: req.t("messages.sessionRefreshed") });
 });
 
 // Ends the session on the server. Works with the access token, the refresh token, or both.
@@ -355,7 +358,7 @@ authRouter.post("/logout", async (req, res) => {
   const auth = await loadAuth(req.headers.authorization);
   if (auth) await revokeSession(auth.sid);
   if (refreshToken) await revokeByRefreshToken(refreshToken);
-  res.json({ message: req.t("messages.loggedOut") });
+  sendMessage(res, req.t("messages.loggedOut"));
 });
 
 async function requireCurrentPassword(userId: number, password: string) {
@@ -375,7 +378,7 @@ authRouter.post("/change-password", requireAuth, async (req, res) => {
   const passwordHash = await hashPassword(body.newPassword);
   await db.update(users).set({ passwordHash }).where(eq(users.id, req.auth!.id));
   await revokeUserSessions(req.auth!.id, req.auth!.sid);
-  res.json({ message: req.t("messages.passwordChanged") });
+  sendMessage(res, req.t("messages.passwordChanged"));
 });
 
 // Changing the email needs the password, and a code sent to the new address.
@@ -392,7 +395,7 @@ authRouter.post("/change-email/request-otp", requireAuth, async (req, res) => {
     .orderBy(desc(otpCodes.createdAt))
     .limit(1);
   if (last && Date.now() - last.createdAt.getTime() < OTP_RESEND_MS) {
-    throw new HttpError(429, "errors.badRequest");
+    throw new HttpError(429, "errors.tooManyRequests");
   }
 
   const code = generateOtp();
@@ -403,7 +406,7 @@ authRouter.post("/change-email/request-otp", requireAuth, async (req, res) => {
     expiresAt: new Date(Date.now() + OTP_TTL_MS),
   });
   await sendOtpEmail(body.newEmail, code, "change_email");
-  res.json({ message: req.t("messages.otpSent") });
+  sendMessage(res, req.t("messages.otpSent"));
 });
 
 authRouter.post("/change-email", requireAuth, async (req, res) => {
@@ -440,7 +443,7 @@ authRouter.post("/change-email", requireAuth, async (req, res) => {
     if (isUniqueViolation(err)) throw conflict("errors.emailTaken");
     throw err;
   }
-  res.json({ message: req.t("messages.emailChanged"), email: body.newEmail });
+  sendSuccess(res, { email: body.newEmail }, { message: req.t("messages.emailChanged") });
 });
 
 // The phone is not verified (no SMS), so changing it needs the password only.
@@ -453,7 +456,7 @@ authRouter.post("/change-phone", requireAuth, async (req, res) => {
     if (isUniqueViolation(err)) throw conflict("errors.phoneTaken");
     throw err;
   }
-  res.json({ message: req.t("messages.phoneChanged"), phone: body.newPhone });
+  sendSuccess(res, { phone: body.newPhone }, { message: req.t("messages.phoneChanged") });
 });
 
 function isUniqueViolation(err: unknown): boolean {

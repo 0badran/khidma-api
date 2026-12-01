@@ -62,19 +62,23 @@ async function getAccessToken(cfg: NonNullable<ReturnType<typeof gmailConfig>>):
 
 export type OtpPurpose = "register" | "reset_password" | "change_email";
 
+function encodeMimeHeader(value: string): string {
+  return `=?UTF-8?B?${Buffer.from(value, "utf8").toString("base64")}?=`;
+}
+
 export function buildMessage(from: string, to: string, code: string, purpose: OtpPurpose = "register"): string {
   const reset = purpose === "reset_password";
   const change = purpose === "change_email";
-  const subject = reset ? "Your Khidma password reset code" : "Your Khidma verification code";
+  const subject = reset ? "رمز إعادة تعيين كلمة المرور في خدمة" : "رمز التحقق في خدمة";
   const body = reset
-    ? `Your Khidma password reset code is ${code}\r\n\r\nIt expires in 10 minutes. If you did not request it, ignore this email. Your password has not changed.\r\n`
+    ? `رمز إعادة تعيين كلمة المرور الخاص بك في خدمة هو: ${code}\r\n\r\nالرمز صالح لمدة 10 دقائق. إذا لم تطلب ذلك، يمكنك تجاهل هذه الرسالة ولن تتغير كلمة المرور.\r\n`
     : change
-      ? `Your Khidma code to confirm this email address is ${code}\r\n\r\nIt expires in 10 minutes. If you did not request it, ignore this email. Nothing will change.\r\n`
-      : `Your Khidma verification code is ${code}\r\n\r\nIt expires in 10 minutes. If you did not request it, ignore this email.\r\n`;
+      ? `رمز تأكيد البريد الإلكتروني الجديد في خدمة هو: ${code}\r\n\r\nالرمز صالح لمدة 10 دقائق. إذا لم تطلب ذلك، يمكنك تجاهل هذه الرسالة.\r\n`
+      : `رمز التحقق الخاص بك في خدمة هو: ${code}\r\n\r\nالرمز صالح لمدة 10 دقائق. إذا لم تطلب ذلك، يمكنك تجاهل هذه الرسالة.\r\n`;
   return [
-    `From: Khidma <${from}>`,
+    `From: ${encodeMimeHeader("خدمة")} <${from}>`,
     `To: ${to}`,
-    `Subject: ${subject}`,
+    `Subject: ${encodeMimeHeader(subject)}`,
     "MIME-Version: 1.0",
     "Content-Type: text/plain; charset=UTF-8",
     "Content-Transfer-Encoding: 8bit",

@@ -1,4 +1,6 @@
-import type { z } from "zod";
+import { z } from "zod";
+
+z.config(z.locales.ar());
 
 export class ValidationError extends Error {
   constructor(public fields: Record<string, string[]>) {

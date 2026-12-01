@@ -1,6 +1,6 @@
 # khidma-api
 
-Backend for the khidma home-services directory. Node (LTS), Express, TypeScript, PostgreSQL, Drizzle, Zod. Arabic and English.
+Backend for the khidma home-services directory. Node (LTS), Express, TypeScript, PostgreSQL, Drizzle, Zod. Arabic only (currently).
 
 ## Setup
 
@@ -20,4 +20,4 @@ Backend for the khidma home-services directory. Node (LTS), Express, TypeScript,
 - Deleting an account hides it. A background job removes accounts hidden for 30 days (see `src/jobs`).
 - Images (category, provider, logo) are stored as URLs. Upload goes straight to Cloudinary with a signature from `POST /api/uploads/sign` (needs the three `CLOUDINARY_*` variables).
 - API reference: `docs/API.md`.
-- The language comes from the `Accept-Language` header (`ar` or `en`).
+- Responses, validation messages, and OTP emails are currently in Arabic only.

@@ -1,12 +1,14 @@
 import { Router } from "express";
-import { and, asc, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../../db/client.js";
 import { AVATAR_PLACEHOLDER_URL } from "../../config/placeholders.js";
 import { categories, cities, governorates, providers, ratings, users } from "../../db/schema.js";
 import { ageExpr } from "../../lib/age.js";
 import { badRequest, notFound } from "../../lib/errors.js";
+import { sendMessage, sendPaginated, sendSuccess } from "../../lib/response.js";
 import { containsFolded } from "../../lib/search.js";
+import { assertSupportedCity } from "../../lib/supported-location.js";
 import { parse } from "../../lib/validate.js";
 import { requireAuth, requireRole } from "../../middleware/auth.js";
 
@@ -71,19 +73,33 @@ providersRouter.get("/", async (req, res) => {
     query.governorateId ? eq(cities.governorateId, query.governorateId) : undefined,
     query.q ? searchFilter(query.q) : undefined,
   );
-  const rows = await db
-    .select(providerColumns)
-    .from(providers)
-    .innerJoin(users, eq(users.id, providers.userId))
-    .innerJoin(categories, eq(categories.id, providers.categoryId))
-    .leftJoin(cities, eq(cities.id, providers.cityId))
-    .leftJoin(governorates, eq(governorates.id, cities.governorateId))
-    .leftJoin(stats, eq(stats.providerId, providers.userId))
-    .where(where)
-    .orderBy(sql`${stats.avg} desc nulls last`, desc(sql`coalesce(${stats.count}, 0)`), asc(providers.userId))
-    .limit(query.limit)
-    .offset((query.page - 1) * query.limit);
-  res.json({ providers: rows, page: query.page, limit: query.limit });
+  const [rows, [totalRow]] = await Promise.all([
+    db
+      .select(providerColumns)
+      .from(providers)
+      .innerJoin(users, eq(users.id, providers.userId))
+      .innerJoin(categories, eq(categories.id, providers.categoryId))
+      .leftJoin(cities, eq(cities.id, providers.cityId))
+      .leftJoin(governorates, eq(governorates.id, cities.governorateId))
+      .leftJoin(stats, eq(stats.providerId, providers.userId))
+      .where(where)
+      .orderBy(sql`${stats.avg} desc nulls last`, desc(sql`coalesce(${stats.count}, 0)`), asc(providers.userId))
+      .limit(query.limit)
+      .offset((query.page - 1) * query.limit),
+    db
+      .select({ total: count() })
+      .from(providers)
+      .innerJoin(users, eq(users.id, providers.userId))
+      .innerJoin(categories, eq(categories.id, providers.categoryId))
+      .leftJoin(cities, eq(cities.id, providers.cityId))
+      .where(where),
+  ]);
+  sendPaginated(
+    res,
+    rows,
+    { page: query.page, limit: query.limit, total: totalRow?.total ?? 0 },
+    req.t("messages.success"),
+  );
 });
 
 const updateSchema = z
@@ -109,10 +125,7 @@ providersRouter.patch("/me", requireAuth, requireRole("provider"), async (req, r
       .where(eq(categories.id, body.categoryId));
     if (!category) throw badRequest("errors.categoryNotFound");
   }
-  if (body.cityId) {
-    const [city] = await db.select({ id: cities.id }).from(cities).where(eq(cities.id, body.cityId));
-    if (!city) throw badRequest("errors.cityNotFound");
-  }
+  await assertSupportedCity(body.cityId);
   await db.transaction(async (tx) => {
     if (body.name !== undefined || body.birthDate !== undefined) {
       await tx
@@ -131,7 +144,7 @@ providersRouter.patch("/me", requireAuth, requireRole("provider"), async (req, r
       await tx.update(providers).set(profile).where(eq(providers.userId, id));
     }
   });
-  res.json({ ok: true });
+  sendMessage(res, req.t("messages.profileUpdated"));
 });
 
 providersRouter.get("/:id", async (req, res) => {
@@ -147,7 +160,9 @@ providersRouter.get("/:id", async (req, res) => {
     .where(and(visible, eq(providers.userId, id)));
   if (!row) throw notFound("errors.providerNotFound");
   const digits = row.phone.replace(/\D/g, "");
-  res.json({
-    provider: { ...row, callUrl: `tel:${row.phone}`, whatsappUrl: `https://wa.me/${digits}` },
-  });
+  sendSuccess(
+    res,
+    { ...row, callUrl: `tel:${row.phone}`, whatsappUrl: `https://wa.me/${digits}` },
+    { message: req.t("messages.success") },
+  );
 });

@@ -5,6 +5,7 @@ import { db } from "../../db/client.js";
 import { banners, categories, cities, providers, users } from "../../db/schema.js";
 import { ageExpr } from "../../lib/age.js";
 import { conflict, notFound } from "../../lib/errors.js";
+import { sendCreated, sendMessage, sendPaginated, sendSuccess } from "../../lib/response.js";
 import { parse } from "../../lib/validate.js";
 import { requireAuth, requireRole } from "../../middleware/auth.js";
 import { clearSetting, getPublicSettings, setSetting, setTheme } from "../settings/settings.service.js";
@@ -21,15 +22,18 @@ const pageSchema = z.object({
 
 const categorySchema = z.object({
   nameAr: z.string().trim().min(1).max(100),
-  nameEn: z.string().trim().min(1).max(100),
+  nameEn: z.string().trim().min(1).max(100).optional(),
   imageUrl: z.url().nullable().optional(),
   sortOrder: z.number().int().default(0),
 });
 
 adminRouter.post("/categories", async (req, res) => {
   const body = parse(categorySchema, req.body);
-  const [created] = await db.insert(categories).values(body).returning();
-  res.status(201).json({ category: created });
+  const [created] = await db
+    .insert(categories)
+    .values({ ...body, nameEn: body.nameEn ?? body.nameAr })
+    .returning();
+  sendCreated(res, created, req.t("messages.categoryCreated"));
 });
 
 adminRouter.patch("/categories/:id", async (req, res) => {
@@ -37,7 +41,7 @@ adminRouter.patch("/categories/:id", async (req, res) => {
   const body = parse(categorySchema.partial().refine((v) => Object.keys(v).length > 0), req.body);
   const [updated] = await db.update(categories).set(body).where(eq(categories.id, id)).returning();
   if (!updated) throw notFound("errors.categoryNotFound");
-  res.json({ category: updated });
+  sendSuccess(res, updated, { message: req.t("messages.categoryUpdated") });
 });
 
 adminRouter.delete("/categories/:id", async (req, res) => {
@@ -46,7 +50,7 @@ adminRouter.delete("/categories/:id", async (req, res) => {
   if (used && used.n > 0) throw conflict();
   const [deleted] = await db.delete(categories).where(eq(categories.id, id)).returning({ id: categories.id });
   if (!deleted) throw notFound("errors.categoryNotFound");
-  res.json({ ok: true });
+  sendMessage(res, req.t("messages.categoryDeleted"));
 });
 
 const bannerSchema = z.object({
@@ -58,15 +62,15 @@ const bannerSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
-adminRouter.get("/banners", async (_req, res) => {
+adminRouter.get("/banners", async (req, res) => {
   const rows = await db.select().from(banners).orderBy(asc(banners.sortOrder), asc(banners.id));
-  res.json({ banners: rows });
+  sendSuccess(res, rows, { message: req.t("messages.success") });
 });
 
 adminRouter.post("/banners", async (req, res) => {
   const body = parse(bannerSchema, req.body);
   const [created] = await db.insert(banners).values(body).returning();
-  res.status(201).json({ banner: created });
+  sendCreated(res, created, req.t("messages.bannerCreated"));
 });
 
 adminRouter.patch("/banners/:id", async (req, res) => {
@@ -74,43 +78,46 @@ adminRouter.patch("/banners/:id", async (req, res) => {
   const body = parse(bannerSchema.partial().refine((v) => Object.keys(v).length > 0), req.body);
   const [updated] = await db.update(banners).set(body).where(eq(banners.id, id)).returning();
   if (!updated) throw notFound("errors.bannerNotFound");
-  res.json({ banner: updated });
+  sendSuccess(res, updated, { message: req.t("messages.bannerUpdated") });
 });
 
 adminRouter.delete("/banners/:id", async (req, res) => {
   const id = parse(idSchema, req.params.id);
   const [deleted] = await db.delete(banners).where(eq(banners.id, id)).returning({ id: banners.id });
   if (!deleted) throw notFound("errors.bannerNotFound");
-  res.json({ ok: true });
+  sendMessage(res, req.t("messages.bannerDeleted"));
 });
 
 adminRouter.get("/providers", async (req, res) => {
   const { page, limit } = parse(pageSchema, req.query);
-  const rows = await db
-    .select({
-      id: providers.userId,
-      name: users.name,
-      phone: users.phone,
-      email: users.email,
-      age: ageExpr,
-      cityId: providers.cityId,
-      cityNameAr: cities.nameAr,
-      cityNameEn: cities.nameEn,
-      governorateId: cities.governorateId,
-      categoryId: providers.categoryId,
-      photoUrl: providers.photoUrl,
-      yearsOfExperience: providers.yearsOfExperience,
-      bio: providers.bio,
-      isActive: providers.isActive,
-      hiddenAt: users.hiddenAt,
-    })
-    .from(providers)
-    .innerJoin(users, eq(users.id, providers.userId))
-    .leftJoin(cities, eq(cities.id, providers.cityId))
-    .orderBy(desc(users.createdAt))
-    .limit(limit)
-    .offset((page - 1) * limit);
-  res.json({ providers: rows, page, limit });
+  const [rows, [totalRow]] = await Promise.all([
+    db
+      .select({
+        id: providers.userId,
+        name: users.name,
+        phone: users.phone,
+        email: users.email,
+        age: ageExpr,
+        cityId: providers.cityId,
+        cityNameAr: cities.nameAr,
+        cityNameEn: cities.nameEn,
+        governorateId: cities.governorateId,
+        categoryId: providers.categoryId,
+        photoUrl: providers.photoUrl,
+        yearsOfExperience: providers.yearsOfExperience,
+        bio: providers.bio,
+        isActive: providers.isActive,
+        hiddenAt: users.hiddenAt,
+      })
+      .from(providers)
+      .innerJoin(users, eq(users.id, providers.userId))
+      .leftJoin(cities, eq(cities.id, providers.cityId))
+      .orderBy(desc(users.createdAt))
+      .limit(limit)
+      .offset((page - 1) * limit),
+    db.select({ total: count() }).from(providers).innerJoin(users, eq(users.id, providers.userId)),
+  ]);
+  sendPaginated(res, rows, { page, limit, total: totalRow?.total ?? 0 }, req.t("messages.success"));
 });
 
 adminRouter.patch("/providers/:id/active", async (req, res) => {
@@ -122,31 +129,38 @@ adminRouter.patch("/providers/:id/active", async (req, res) => {
     .where(eq(providers.userId, id))
     .returning({ id: providers.userId });
   if (!updated) throw notFound("errors.providerNotFound");
-  res.json({ ok: true });
+  sendSuccess(
+    res,
+    { id: updated.id, isActive },
+    { message: req.t(isActive ? "messages.providerActivated" : "messages.providerDeactivated") },
+  );
 });
 
 adminRouter.get("/customers", async (req, res) => {
   const { page, limit } = parse(pageSchema, req.query);
-  const rows = await db
-    .select({
-      id: users.id,
-      name: users.name,
-      phone: users.phone,
-      email: users.email,
-      age: ageExpr,
-      hiddenAt: users.hiddenAt,
-      createdAt: users.createdAt,
-    })
-    .from(users)
-    .where(eq(users.role, "customer"))
-    .orderBy(desc(users.createdAt))
-    .limit(limit)
-    .offset((page - 1) * limit);
-  res.json({ customers: rows, page, limit });
+  const [rows, [totalRow]] = await Promise.all([
+    db
+      .select({
+        id: users.id,
+        name: users.name,
+        phone: users.phone,
+        email: users.email,
+        age: ageExpr,
+        hiddenAt: users.hiddenAt,
+        createdAt: users.createdAt,
+      })
+      .from(users)
+      .where(eq(users.role, "customer"))
+      .orderBy(desc(users.createdAt))
+      .limit(limit)
+      .offset((page - 1) * limit),
+    db.select({ total: count() }).from(users).where(eq(users.role, "customer")),
+  ]);
+  sendPaginated(res, rows, { page, limit, total: totalRow?.total ?? 0 }, req.t("messages.success"));
 });
 
-adminRouter.get("/settings", async (_req, res) => {
-  res.json(await getPublicSettings());
+adminRouter.get("/settings", async (req, res) => {
+  sendSuccess(res, await getPublicSettings(), { message: req.t("messages.success") });
 });
 
 const settingsSchema = z
@@ -165,5 +179,5 @@ adminRouter.put("/settings", async (req, res) => {
   else if (body.logoUrl !== undefined) await setSetting("logo_url", body.logoUrl);
   if (body.maintenanceMode !== undefined) await setSetting("maintenance_mode", String(body.maintenanceMode));
   if (body.theme !== undefined) await setTheme(body.theme);
-  res.json(await getPublicSettings());
+  sendSuccess(res, await getPublicSettings(), { message: req.t("messages.settingsUpdated") });
 });

@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { ALLOWED_FORMATS, cloudinaryConfig, signParams } from "../../lib/cloudinary.js";
 import { HttpError, forbidden } from "../../lib/errors.js";
+import { sendSuccess } from "../../lib/response.js";
 import { parse } from "../../lib/validate.js";
 import { requireAuth } from "../../middleware/auth.js";
 
@@ -32,10 +33,14 @@ uploadsRouter.post("/sign", requireAuth, (req, res) => {
     params.invalidate = true;
   }
 
-  res.json({
-    uploadUrl: `https://api.cloudinary.com/v1_1/${cfg.cloudName}/image/upload`,
-    apiKey: cfg.apiKey,
-    signature: signParams(params, cfg.apiSecret),
-    params,
-  });
+  sendSuccess(
+    res,
+    {
+      uploadUrl: `https://api.cloudinary.com/v1_1/${cfg.cloudName}/image/upload`,
+      apiKey: cfg.apiKey,
+      signature: signParams(params, cfg.apiSecret),
+      params,
+    },
+    { message: req.t("messages.uploadSigned") },
+  );
 });

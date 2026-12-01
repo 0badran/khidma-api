@@ -2,8 +2,9 @@ import { Router } from "express";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../../db/client.js";
-import { cities, users } from "../../db/schema.js";
-import { badRequest } from "../../lib/errors.js";
+import { users } from "../../db/schema.js";
+import { sendMessage } from "../../lib/response.js";
+import { assertSupportedCity } from "../../lib/supported-location.js";
 import { parse } from "../../lib/validate.js";
 import { requireAuth, requireRole } from "../../middleware/auth.js";
 
@@ -20,10 +21,7 @@ const updateSchema = z
 
 customersRouter.patch("/me", requireAuth, requireRole("customer"), async (req, res) => {
   const body = parse(updateSchema, req.body);
-  if (body.cityId) {
-    const [city] = await db.select({ id: cities.id }).from(cities).where(eq(cities.id, body.cityId));
-    if (!city) throw badRequest("errors.cityNotFound");
-  }
+  await assertSupportedCity(body.cityId);
   await db.update(users).set(body).where(eq(users.id, req.auth!.id));
-  res.json({ ok: true });
+  sendMessage(res, req.t("messages.profileUpdated"));
 });

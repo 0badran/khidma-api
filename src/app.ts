@@ -3,6 +3,8 @@ import { cors } from "./middleware/cors.js";
 import { i18nMiddleware } from "./i18n/index.js";
 import { errorHandler } from "./middleware/error.js";
 import { maintenanceGuard } from "./middleware/maintenance.js";
+import { notFound } from "./lib/errors.js";
+import { sendSuccess } from "./lib/response.js";
 import { adminRouter } from "./modules/admin/admin.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { bannersRouter } from "./modules/banners/banners.routes.js";
@@ -17,11 +19,11 @@ import { settingsRouter } from "./modules/settings/settings.routes.js";
 export const app = express();
 
 app.use(cors);
-app.use(express.json({ limit: "100kb" }));
 app.use(i18nMiddleware);
+app.use(express.json({ limit: "100kb" }));
 
-app.get("/health", (_req, res) => {
-  res.json({ ok: true });
+app.get("/health", (req, res) => {
+  sendSuccess(res, { ok: true }, { message: req.t("messages.success") });
 });
 
 app.use(maintenanceGuard);
@@ -35,5 +37,9 @@ app.use("/api/customers", customersRouter);
 app.use("/api/settings", settingsRouter);
 app.use("/api/uploads", uploadsRouter);
 app.use("/api/admin", adminRouter);
+
+app.use((_req, _res, next) => {
+  next(notFound());
+});
 
 app.use(errorHandler);

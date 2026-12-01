@@ -3,8 +3,10 @@ import { and, asc, eq, or, type AnyColumn } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../../db/client.js";
 import { cities, governorates } from "../../db/schema.js";
-import { notFound } from "../../lib/errors.js";
+import { badRequest, notFound } from "../../lib/errors.js";
+import { sendSuccess } from "../../lib/response.js";
 import { containsFolded } from "../../lib/search.js";
+import { SUPPORTED_CITY_ID, SUPPORTED_GOVERNORATE_ID } from "../../lib/supported-location.js";
 import { parse } from "../../lib/validate.js";
 
 export const locationsRouter = Router();
@@ -22,18 +24,23 @@ const cityColumns = {
   nameEn: cities.nameEn,
 };
 
-// All governorates, in dataset order. Optional ?q= filters by name.
+// Currently restricted to Dakahlia governorate only. Optional ?q= filters by name.
 locationsRouter.get("/governorates", async (req, res) => {
   const { q } = parse(searchQuery, req.query);
   const rows = await db
     .select()
     .from(governorates)
-    .where(q ? nameMatch(governorates.nameAr, governorates.nameEn, q) : undefined)
+    .where(
+      and(
+        eq(governorates.id, SUPPORTED_GOVERNORATE_ID),
+        q ? nameMatch(governorates.nameAr, governorates.nameEn, q) : undefined,
+      ),
+    )
     .orderBy(asc(governorates.id));
-  res.json({ governorates: rows });
+  sendSuccess(res, rows, { message: req.t("messages.success") });
 });
 
-// Cities across all governorates, with the governorate name on each row.
+// Cities across all governorates, currently restricted to Nabaroh (Dakahlia).
 // Optional ?q= filters by name, ?id= returns one city, ?governorateId= narrows to one governorate, ?limit= caps the rows (default 50, max 100).
 const citiesQuery = z.object({
   q: z.string().trim().min(1).optional(),
@@ -54,6 +61,8 @@ locationsRouter.get("/cities", async (req, res) => {
     .innerJoin(governorates, eq(governorates.id, cities.governorateId))
     .where(
       and(
+        eq(cities.id, SUPPORTED_CITY_ID),
+        eq(cities.governorateId, SUPPORTED_GOVERNORATE_ID),
         id ? eq(cities.id, id) : undefined,
         governorateId ? eq(cities.governorateId, governorateId) : undefined,
         q ? nameMatch(cities.nameAr, cities.nameEn, q) : undefined,
@@ -61,15 +70,26 @@ locationsRouter.get("/cities", async (req, res) => {
     )
     .orderBy(asc(cities.governorateId), asc(cities.id))
     .limit(limit);
-  res.json({ cities: rows });
+  sendSuccess(res, rows, { message: req.t("messages.success") });
 });
 
-// Cities of one governorate. Optional ?q= filters by name.
+// Cities of one governorate, currently restricted to Nabaroh (Dakahlia). Optional ?q= filters by name.
 locationsRouter.get("/governorates/:id/cities", async (req, res) => {
   const { id } = parse(z.object({ id: z.coerce.number().int().positive() }), req.params);
   const { q } = parse(searchQuery, req.query);
   const [gov] = await db.select().from(governorates).where(eq(governorates.id, id));
   if (!gov) throw notFound();
-  const rows = await db.select(cityColumns).from(cities).where(and(eq(cities.governorateId, id), q ? nameMatch(cities.nameAr, cities.nameEn, q) : undefined)).orderBy(asc(cities.id));
-  res.json({ governorate: gov, cities: rows });
+  if (gov.id !== SUPPORTED_GOVERNORATE_ID) throw badRequest("errors.cityOutOfSupport");
+  const rows = await db
+    .select(cityColumns)
+    .from(cities)
+    .where(
+      and(
+        eq(cities.governorateId, id),
+        eq(cities.id, SUPPORTED_CITY_ID),
+        q ? nameMatch(cities.nameAr, cities.nameEn, q) : undefined,
+      ),
+    )
+    .orderBy(asc(cities.id));
+  sendSuccess(res, { governorate: gov, cities: rows }, { message: req.t("messages.success") });
 });

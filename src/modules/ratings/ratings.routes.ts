@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "../../db/client.js";
 import { providers, ratings, users } from "../../db/schema.js";
 import { badRequest, conflict, notFound } from "../../lib/errors.js";
+import { sendCreated, sendMessage, sendSuccess } from "../../lib/response.js";
 import { parse, phoneRegex } from "../../lib/validate.js";
 import { optionalAuth, requireAuth } from "../../middleware/auth.js";
 
@@ -38,12 +39,14 @@ ratingsRouter.get("/", optionalAuth, async (req, res) => {
     .orderBy(desc(ratings.createdAt))
     .limit(100);
   const me = req.auth?.id;
-  res.json({
-    ratings: rows.map(({ userId, ...rating }) => ({
+  sendSuccess(
+    res,
+    rows.map(({ userId, ...rating }) => ({
       ...rating,
       mine: me !== undefined && userId === me,
     })),
-  });
+    { message: req.t("messages.success") },
+  );
 });
 
 const guestSchema = z.object({
@@ -77,7 +80,7 @@ ratingsRouter.post("/", optionalAuth, async (req, res) => {
       .insert(ratings)
       .values({ providerId, userId, raterName, raterPhone, stars: body.stars, comment: body.comment })
       .returning({ id: ratings.id });
-    res.status(201).json({ id: created?.id });
+    sendCreated(res, { id: created?.id }, req.t("messages.ratingCreated"));
   } catch (err) {
     if (isUniqueViolation(err)) throw conflict("errors.alreadyRated");
     throw err;
@@ -93,7 +96,7 @@ ratingsRouter.delete("/:ratingId", requireAuth, async (req, res) => {
     .where(and(eq(ratings.id, ratingId), eq(ratings.providerId, providerId), eq(ratings.userId, req.auth!.id)))
     .returning({ id: ratings.id });
   if (deleted.length === 0) throw notFound("errors.ratingNotFound");
-  res.json({ message: req.t("messages.ratingDeleted") });
+  sendMessage(res, req.t("messages.ratingDeleted"));
 });
 
 function isUniqueViolation(err: unknown): boolean {
