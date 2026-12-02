@@ -17,6 +17,7 @@ import { uploadsRouter } from "./modules/uploads/uploads.routes.js";
 import { settingsRouter } from "./modules/settings/settings.routes.js";
 
 export const app = express();
+app.set("trust proxy", 1);
 
 app.use(cors);
 app.use(i18nMiddleware);

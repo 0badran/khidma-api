@@ -1,17 +1,26 @@
 import { Router } from "express";
 import { asc, count, desc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "../../db/client.js";
-import { banners, categories, cities, providers, users } from "../../db/schema.js";
-import { ageExpr } from "../../lib/age.js";
-import { conflict, notFound } from "../../lib/errors.js";
-import { sendCreated, sendMessage, sendPaginated, sendSuccess } from "../../lib/response.js";
-import { parse } from "../../lib/validate.js";
-import { requireAuth, requireRole } from "../../middleware/auth.js";
-import { clearSetting, getPublicSettings, setSetting, setTheme } from "../settings/settings.service.js";
-import { themeInputSchema } from "../settings/theme.js";
+import { db } from "@/db/client.js";
+import { banners, categories, cities, providers, users } from "@/db/schema.js";
+import { ageExpr } from "@/lib/age.js";
+import { conflict, forbidden, notFound } from "@/lib/errors.js";
+import { sendCreated, sendMessage, sendPaginated, sendSuccess } from "@/lib/response.js";
+import { hashPassword } from "@/lib/security.js";
+import { revokeUserSessions } from "@/lib/sessions.js";
+import { parse, passwordSchema } from "@/lib/validate.js";
+import { requireAuth, requireRole } from "@/middleware/auth.js";
+import { loginAdminByEmail } from "@/modules/auth/auth.routes.js";
+import { clearSetting, getPublicSettings, setSetting, setTheme } from "@/modules/settings/settings.service.js";
+import { themeInputSchema } from "@/modules/settings/theme.js";
 
 export const adminRouter = Router();
+
+adminRouter.post("/login", async (req, res) => {
+  const session = await loginAdminByEmail(req.body);
+  sendSuccess(res, session, { message: req.t("messages.loggedIn") });
+});
+
 adminRouter.use(requireAuth, requireRole("admin"));
 
 const idSchema = z.coerce.number().int().positive();
@@ -180,4 +189,17 @@ adminRouter.put("/settings", async (req, res) => {
   if (body.maintenanceMode !== undefined) await setSetting("maintenance_mode", String(body.maintenanceMode));
   if (body.theme !== undefined) await setTheme(body.theme);
   sendSuccess(res, await getPublicSettings(), { message: req.t("messages.settingsUpdated") });
+});
+
+adminRouter.post("/users/:id/reset-password", async (req, res) => {
+  const id = parse(idSchema, req.params.id);
+  const { newPassword } = parse(z.object({ newPassword: passwordSchema }), req.body);
+  const [user] = await db.select({ id: users.id, role: users.role }).from(users).where(eq(users.id, id));
+  if (!user) throw notFound("errors.userNotFound");
+  if (user.role === "admin") throw forbidden("errors.forbidden");
+
+  const passwordHash = await hashPassword(newPassword);
+  await db.update(users).set({ passwordHash }).where(eq(users.id, id));
+  await revokeUserSessions(id);
+  sendMessage(res, req.t("messages.adminPasswordReset"));
 });

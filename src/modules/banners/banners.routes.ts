@@ -1,8 +1,8 @@
 import { Router } from "express";
 import { asc, eq } from "drizzle-orm";
-import { db } from "../../db/client.js";
-import { banners } from "../../db/schema.js";
-import { sendSuccess } from "../../lib/response.js";
+import { db } from "@/db/client.js";
+import { banners } from "@/db/schema.js";
+import { sendSuccess } from "@/lib/response.js";
 
 export const bannersRouter = Router();
 

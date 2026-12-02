@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
-import { db } from "../db/client.js";
-import { cities, governorates } from "../db/schema.js";
+import { db } from "@/db/client.js";
+import { cities, governorates } from "@/db/schema.js";
 import { badRequest } from "./errors.js";
 
 export const SUPPORTED_GOVERNORATE_ID = 4;

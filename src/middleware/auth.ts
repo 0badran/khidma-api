@@ -1,9 +1,9 @@
 import type { RequestHandler } from "express";
 import { and, eq, gt, isNull } from "drizzle-orm";
-import { db } from "../db/client.js";
-import { sessions, users } from "../db/schema.js";
-import { forbidden, unauthorized } from "../lib/errors.js";
-import { verifyToken } from "../lib/security.js";
+import { db } from "@/db/client.js";
+import { sessions, users } from "@/db/schema.js";
+import { forbidden, unauthorized } from "@/lib/errors.js";
+import { verifyToken } from "@/lib/security.js";
 
 export async function loadAuth(header: string | undefined) {
   if (!header?.startsWith("Bearer ")) return undefined;

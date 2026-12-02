@@ -4,11 +4,11 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import express from "express";
 import { z } from "zod";
-import { i18nMiddleware } from "../src/i18n/index.js";
-import { HttpError, conflict, notFound, toErrorCode } from "../src/lib/errors.js";
-import { sendCreated, sendMessage, sendPaginated, sendSuccess } from "../src/lib/response.js";
-import { parse } from "../src/lib/validate.js";
-import { errorHandler } from "../src/middleware/error.js";
+import { i18nMiddleware } from "@/i18n/index.js";
+import { HttpError, conflict, notFound, toErrorCode } from "@/lib/errors.js";
+import { sendCreated, sendMessage, sendPaginated, sendSuccess } from "@/lib/response.js";
+import { parse } from "@/lib/validate.js";
+import { errorHandler } from "@/middleware/error.js";
 
 process.env.DATABASE_URL ??= "postgres://test:test@localhost:5432/khidma_test";
 process.env.JWT_SECRET ??= "test-jwt-secret-key-1234567890";
@@ -43,7 +43,7 @@ void describe("Arabic-only configuration", () => {
   });
 
   void it("builds Arabic OTP emails with RFC 2047 UTF-8 encoded headers", async () => {
-    const { buildMessage } = await import("../src/lib/mailer.js");
+    const { buildMessage } = await import("@/lib/mailer.js");
     const raw = buildMessage("noreply@khidma.test", "user@example.com", "123456", "register");
     assert.match(raw, /^From: =\?UTF-8\?B\?.*\?= <noreply@khidma\.test>/m);
     assert.match(raw, /^Subject: =\?UTF-8\?B\?.*\?=/m);
@@ -264,7 +264,7 @@ void describe("HTTP envelope contract", () => {
 
 void describe("real app /health and body parser envelope", () => {
   void it("returns unified Arabic envelope on GET /health and invalid JSON", async () => {
-    const [{ app }, { pool }] = await Promise.all([import("../src/app.js"), import("../src/db/client.js")]);
+    const [{ app }, { pool }] = await Promise.all([import("@/app.js"), import("@/db/client.js")]);
     const started = await startTestServer(app);
     try {
       const res = await fetch(`${started.baseUrl}/health`, { headers: { "Accept-Language": "en" } });

@@ -1,4 +1,4 @@
-import { env } from "../config/env.js";
+import { env } from "@/config/env.js";
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";

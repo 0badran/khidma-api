@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { env } from "../config/env.js";
+import { env } from "@/config/env.js";
 
 export const ALLOWED_FORMATS = "jpg,jpeg,png,webp";
 

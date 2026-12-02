@@ -1,6 +1,6 @@
 import { and, isNotNull, lt, ne, or } from "drizzle-orm";
-import { db } from "../db/client.js";
-import { sessions, users } from "../db/schema.js";
+import { db } from "@/db/client.js";
+import { sessions, users } from "@/db/schema.js";
 
 const RETENTION_DAYS = 30;
 const RUN_EVERY_MS = 6 * 60 * 60 * 1000;

@@ -1,12 +1,12 @@
 import { Router } from "express";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "../../db/client.js";
-import { users } from "../../db/schema.js";
-import { sendMessage } from "../../lib/response.js";
-import { assertSupportedCity } from "../../lib/supported-location.js";
-import { parse } from "../../lib/validate.js";
-import { requireAuth, requireRole } from "../../middleware/auth.js";
+import { db } from "@/db/client.js";
+import { users } from "@/db/schema.js";
+import { sendMessage } from "@/lib/response.js";
+import { assertSupportedCity } from "@/lib/supported-location.js";
+import { parse } from "@/lib/validate.js";
+import { requireAuth, requireRole } from "@/middleware/auth.js";
 
 export const customersRouter = Router();
 

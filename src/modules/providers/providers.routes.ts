@@ -1,16 +1,16 @@
 import { Router } from "express";
 import { and, asc, count, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "../../db/client.js";
-import { AVATAR_PLACEHOLDER_URL } from "../../config/placeholders.js";
-import { categories, cities, governorates, providers, ratings, users } from "../../db/schema.js";
-import { ageExpr } from "../../lib/age.js";
-import { badRequest, notFound } from "../../lib/errors.js";
-import { sendMessage, sendPaginated, sendSuccess } from "../../lib/response.js";
-import { containsFolded } from "../../lib/search.js";
-import { assertSupportedCity } from "../../lib/supported-location.js";
-import { parse } from "../../lib/validate.js";
-import { requireAuth, requireRole } from "../../middleware/auth.js";
+import { db } from "@/db/client.js";
+import { AVATAR_PLACEHOLDER_URL } from "@/config/placeholders.js";
+import { categories, cities, governorates, providers, ratings, users } from "@/db/schema.js";
+import { ageExpr } from "@/lib/age.js";
+import { badRequest, notFound } from "@/lib/errors.js";
+import { sendMessage, sendPaginated, sendSuccess } from "@/lib/response.js";
+import { containsFolded } from "@/lib/search.js";
+import { assertSupportedCity } from "@/lib/supported-location.js";
+import { parse } from "@/lib/validate.js";
+import { requireAuth, requireRole } from "@/middleware/auth.js";
 
 export const providersRouter = Router();
 
@@ -105,7 +105,7 @@ providersRouter.get("/", async (req, res) => {
 const updateSchema = z
   .object({
     name: z.string().trim().min(2).max(100),
-    birthDate: z.iso.date(),
+    birthDate: z.iso.date().nullable(),
     cityId: z.number().int().positive(),
     categoryId: z.number().int().positive(),
     photoUrl: z.url().nullable(),

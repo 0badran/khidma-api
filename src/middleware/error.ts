@@ -1,7 +1,7 @@
 import type { ErrorRequestHandler, Request, Response } from "express";
-import { HttpError } from "../lib/errors.js";
-import type { ApiErrorEnvelope } from "../lib/response.js";
-import { ValidationError } from "../lib/validate.js";
+import { HttpError } from "@/lib/errors.js";
+import type { ApiErrorEnvelope } from "@/lib/response.js";
+import { ValidationError } from "@/lib/validate.js";
 
 function translate(req: Request, key: string, fallback: string): string {
   return typeof req.t === "function" ? req.t(key) : fallback;

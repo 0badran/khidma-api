@@ -1,8 +1,8 @@
 import type { RequestHandler } from "express";
 import { eq } from "drizzle-orm";
-import { db } from "../db/client.js";
-import { settings } from "../db/schema.js";
-import { HttpError } from "../lib/errors.js";
+import { db } from "@/db/client.js";
+import { settings } from "@/db/schema.js";
+import { HttpError } from "@/lib/errors.js";
 import { loadAuth } from "./auth.js";
 
 export async function isMaintenanceOn(): Promise<boolean> {

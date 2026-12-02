@@ -1,12 +1,12 @@
 import { Router } from "express";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "../../db/client.js";
-import { providers, ratings, users } from "../../db/schema.js";
-import { badRequest, conflict, notFound } from "../../lib/errors.js";
-import { sendCreated, sendMessage, sendSuccess } from "../../lib/response.js";
-import { parse, phoneRegex } from "../../lib/validate.js";
-import { optionalAuth, requireAuth } from "../../middleware/auth.js";
+import { db } from "@/db/client.js";
+import { providers, ratings, users } from "@/db/schema.js";
+import { badRequest, conflict, notFound } from "@/lib/errors.js";
+import { sendCreated, sendMessage, sendSuccess } from "@/lib/response.js";
+import { parse, phoneLookupCandidates, phoneSchema } from "@/lib/validate.js";
+import { optionalAuth, requireAuth } from "@/middleware/auth.js";
 
 export const ratingsRouter = Router({ mergeParams: true });
 
@@ -53,7 +53,7 @@ const guestSchema = z.object({
   stars: z.number().int().min(1).max(5),
   comment: z.string().trim().max(1000).optional(),
   name: z.string().trim().min(2).max(100).optional(),
-  phone: z.string().trim().regex(phoneRegex).optional(),
+  phone: phoneSchema.optional(),
 });
 
 ratingsRouter.post("/", optionalAuth, async (req, res) => {
@@ -73,7 +73,9 @@ ratingsRouter.post("/", optionalAuth, async (req, res) => {
     }
   }
   if (!raterName || !raterPhone) throw badRequest("errors.validation");
-  if (raterPhone === provider.phone) throw badRequest("errors.forbidden");
+  if (phoneLookupCandidates(raterPhone).some((candidate) => phoneLookupCandidates(provider.phone).includes(candidate))) {
+    throw badRequest("errors.forbidden");
+  }
 
   try {
     const [created] = await db

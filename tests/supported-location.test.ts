@@ -3,9 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import express from "express";
-import { i18nMiddleware } from "../src/i18n/index.js";
-import { badRequest, toErrorCode } from "../src/lib/errors.js";
-import { errorHandler } from "../src/middleware/error.js";
+import { i18nMiddleware } from "@/i18n/index.js";
+import { badRequest, toErrorCode } from "@/lib/errors.js";
+import { errorHandler } from "@/middleware/error.js";
 
 process.env.DATABASE_URL ??= "postgres://test:test@localhost:5432/khidma_test";
 process.env.JWT_SECRET ??= "test-jwt-secret-key-1234567890";
@@ -17,8 +17,8 @@ const {
   SUPPORTED_GOVERNORATE_NAME_AR,
   assertSupportedCity,
   isSupportedLocationRow,
-} = await import("../src/lib/supported-location.js");
-const { pool } = await import("../src/db/client.js");
+} = await import("@/lib/supported-location.js");
+const { pool } = await import("@/db/client.js");
 
 interface LocationDatasetItem {
   id: number;

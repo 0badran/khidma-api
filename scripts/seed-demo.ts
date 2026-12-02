@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { eq, like } from "drizzle-orm";
-import { db, pool } from "../src/db/client.js";
-import { categories, cities, providers, users } from "../src/db/schema.js";
-import { hashPassword } from "../src/lib/security.js";
+import { db, pool } from "@/db/client.js";
+import { categories, cities, providers, users } from "@/db/schema.js";
+import { hashPassword } from "@/lib/security.js";
 
 const DEMO_EMAIL_DOMAIN = "@demo.khidma.test";
 

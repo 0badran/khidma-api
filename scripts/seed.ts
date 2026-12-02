@@ -1,11 +1,11 @@
 import { count, eq } from "drizzle-orm";
-import { db, pool } from "../src/db/client.js";
+import { db, pool } from "@/db/client.js";
 import { readFileSync } from "node:fs";
 import { sql } from "drizzle-orm";
-import { categories, cities, governorates, settings, users } from "../src/db/schema.js";
-import { env } from "../src/config/env.js";
-import { hashPassword } from "../src/lib/security.js";
-import { defaultTheme } from "../src/modules/settings/theme.js";
+import { categories, cities, governorates, settings, users } from "@/db/schema.js";
+import { env } from "@/config/env.js";
+import { hashPassword } from "@/lib/security.js";
+import { defaultTheme } from "@/modules/settings/theme.js";
 
 const seedCategories = [
   ["سباك", "Plumber"],

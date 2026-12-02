@@ -1,9 +1,9 @@
 import { Router } from "express";
 import { asc } from "drizzle-orm";
-import { SERVICE_PLACEHOLDER_URL } from "../../config/placeholders.js";
-import { db } from "../../db/client.js";
-import { categories } from "../../db/schema.js";
-import { sendSuccess } from "../../lib/response.js";
+import { SERVICE_PLACEHOLDER_URL } from "@/config/placeholders.js";
+import { db } from "@/db/client.js";
+import { categories } from "@/db/schema.js";
+import { sendSuccess } from "@/lib/response.js";
 
 export const categoriesRouter = Router();
 

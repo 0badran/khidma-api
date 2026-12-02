@@ -63,7 +63,7 @@ export const users = pgTable("users", {
   role: roleEnum("role").notNull(),
   name: text("name").notNull(),
   phone: text("phone").notNull().unique(),
-  email: text("email").notNull().unique(),
+  email: text("email").unique(),
   passwordHash: text("password_hash").notNull(),
   birthDate: date("birth_date", { mode: "string" }),
   // Optional city of a customer. Providers keep theirs on the provider row.

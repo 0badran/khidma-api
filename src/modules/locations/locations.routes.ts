@@ -1,15 +1,23 @@
 import { Router } from "express";
 import { and, asc, eq, or, type AnyColumn } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "../../db/client.js";
-import { cities, governorates } from "../../db/schema.js";
-import { badRequest, notFound } from "../../lib/errors.js";
-import { sendSuccess } from "../../lib/response.js";
-import { containsFolded } from "../../lib/search.js";
-import { SUPPORTED_CITY_ID, SUPPORTED_GOVERNORATE_ID } from "../../lib/supported-location.js";
-import { parse } from "../../lib/validate.js";
+import { db } from "@/db/client.js";
+import { cities, governorates } from "@/db/schema.js";
+import { badRequest, notFound } from "@/lib/errors.js";
+import { sendSuccess } from "@/lib/response.js";
+import { containsFolded } from "@/lib/search.js";
+import { isPointInNabaroh } from "@/lib/location-boundary.js";
+import { SUPPORTED_CITY_ID, SUPPORTED_GOVERNORATE_ID } from "@/lib/supported-location.js";
+import { parse } from "@/lib/validate.js";
 
-export const locationsRouter = Router();
+export interface SupportedCitySummary {
+  id: number;
+  governorateId: number;
+  nameAr: string;
+  nameEn: string;
+  governorateNameAr: string;
+  governorateNameEn: string;
+}
 
 const searchQuery = z.object({ q: z.string().trim().min(1).optional() });
 
@@ -24,8 +32,31 @@ const cityColumns = {
   nameEn: cities.nameEn,
 };
 
+async function defaultLoadSupportedCity(): Promise<SupportedCitySummary | undefined> {
+  const [city] = await db
+    .select({
+      ...cityColumns,
+      governorateNameAr: governorates.nameAr,
+      governorateNameEn: governorates.nameEn,
+    })
+    .from(cities)
+    .innerJoin(governorates, eq(governorates.id, cities.governorateId))
+    .where(and(eq(cities.id, SUPPORTED_CITY_ID), eq(cities.governorateId, SUPPORTED_GOVERNORATE_ID)));
+  return city;
+}
+
+const checkLocationBody = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+});
+
+export function createLocationsRouter(
+  loadSupportedCity: () => Promise<SupportedCitySummary | undefined> = defaultLoadSupportedCity,
+): Router {
+  const router = Router();
+
 // Currently restricted to Dakahlia governorate only. Optional ?q= filters by name.
-locationsRouter.get("/governorates", async (req, res) => {
+router.get("/governorates", async (req, res) => {
   const { q } = parse(searchQuery, req.query);
   const rows = await db
     .select()
@@ -49,7 +80,7 @@ const citiesQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 
-locationsRouter.get("/cities", async (req, res) => {
+router.get("/cities", async (req, res) => {
   const { q, id, governorateId, limit } = parse(citiesQuery, req.query);
   const rows = await db
     .select({
@@ -74,7 +105,7 @@ locationsRouter.get("/cities", async (req, res) => {
 });
 
 // Cities of one governorate, currently restricted to Nabaroh (Dakahlia). Optional ?q= filters by name.
-locationsRouter.get("/governorates/:id/cities", async (req, res) => {
+router.get("/governorates/:id/cities", async (req, res) => {
   const { id } = parse(z.object({ id: z.coerce.number().int().positive() }), req.params);
   const { q } = parse(searchQuery, req.query);
   const [gov] = await db.select().from(governorates).where(eq(governorates.id, id));
@@ -93,3 +124,30 @@ locationsRouter.get("/governorates/:id/cities", async (req, res) => {
     .orderBy(asc(cities.id));
   sendSuccess(res, { governorate: gov, cities: rows }, { message: req.t("messages.success") });
 });
+
+// Checks whether a GPS coordinate falls inside Markaz Nabaroh (GeoJSON polygon boundary).
+router.post("/locations/check", async (req, res) => {
+  const { lat, lng } = parse(checkLocationBody, req.body);
+  if (!isPointInNabaroh(lat, lng)) {
+    sendSuccess(
+      res,
+      { supported: false, city: null },
+      { message: req.t("messages.locationOutOfSupport") },
+    );
+    return;
+  }
+
+  const city = await loadSupportedCity();
+  if (!city) throw notFound("errors.cityNotFound");
+
+  sendSuccess(
+    res,
+    { supported: true, city },
+    { message: req.t("messages.locationSupported") },
+  );
+});
+
+  return router;
+}
+
+export const locationsRouter = createLocationsRouter();

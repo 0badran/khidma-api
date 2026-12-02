@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { sendSuccess } from "../../lib/response.js";
+import { sendSuccess } from "@/lib/response.js";
 import { getPublicSettings } from "./settings.service.js";
 
 export const settingsRouter = Router();

@@ -1,10 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
-import { ALLOWED_FORMATS, cloudinaryConfig, signParams } from "../../lib/cloudinary.js";
-import { HttpError, forbidden } from "../../lib/errors.js";
-import { sendSuccess } from "../../lib/response.js";
-import { parse } from "../../lib/validate.js";
-import { requireAuth } from "../../middleware/auth.js";
+import { ALLOWED_FORMATS, cloudinaryConfig, signParams } from "@/lib/cloudinary.js";
+import { HttpError, forbidden } from "@/lib/errors.js";
+import { sendSuccess } from "@/lib/response.js";
+import { parse } from "@/lib/validate.js";
+import { requireAuth } from "@/middleware/auth.js";
 
 export const uploadsRouter = Router();
 

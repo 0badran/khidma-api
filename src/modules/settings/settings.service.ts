@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
-import { db } from "../../db/client.js";
-import { settings } from "../../db/schema.js";
+import { db } from "@/db/client.js";
+import { settings } from "@/db/schema.js";
 import { defaultTheme, type Theme, type ThemeInput } from "./theme.js";
 
 export async function getTheme(): Promise<Theme> {

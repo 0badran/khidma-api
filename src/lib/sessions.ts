@@ -1,6 +1,6 @@
 import { and, eq, isNull, ne, or } from "drizzle-orm";
-import { db } from "../db/client.js";
-import { sessions } from "../db/schema.js";
+import { db } from "@/db/client.js";
+import { sessions } from "@/db/schema.js";
 import {
   ACCESS_TOKEN_TTL_SECONDS,
   REFRESH_TOKEN_TTL_MS,
